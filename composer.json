@@ -2,6 +2,7 @@
   "name": "entelisteam/lbaf-core",
   "description": "Universal PHP framework",
   "type": "library",
+  "license": "MIT",
   "require": {
     "php": "~8.2",
     "nikic/fast-route": "^1.3",
