@@ -235,7 +235,8 @@ $app->run();
 | Пакет | Зависимости | Описание |
 |-------|-------------|----------|
 | `entelisteam/lbaf-hydrator` | `php-reflection-helpers` | Гидратор DTO |
-| `entelisteam/lbaf-mysql` | `lbaf-exception` | Обёртка над mysqli |
+| `entelisteam/lbaf-mysql` *(suggest)* | `lbaf-exception` | Обёртка над mysqli |
+| `entelisteam/lbaf-rabbit` *(suggest)* | `php-amqplib` | RabbitMQ: клиент и демон-обработчик очередей |
 | `entelisteam/lbaf-exception` | — | Исключения фреймворка |
 | `entelisteam/php-reflection-helpers` | — | Утилиты для рефлексии |
 | `entelisteam/lbaf-rector` *(dev)* | — | Rector для миграций |
