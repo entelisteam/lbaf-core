@@ -15,6 +15,7 @@
 - [ ] **Json packer** экранирует non-ASCII как \uXXXX.
 - [ ] **Асимметрия auto-resolve классов из контейнера.** В `__construct` контроллера/сервиса типизированный класс-параметр БЕЗ `#[Inject]` автоматически резолвится через `Container::get($paramType)`. В `action` / `__before` / `__after` такой же параметр без `#[Inject]` даёт `InjectRequiredArgumentException` → 400 (нет fallback'а на контейнер в `ControllerProxy::generateRunSequence`). Это удобно в одном месте и неожиданно в другом — стоит унифицировать. Зафиксировано тестами `InjectClassTest::testTypedClassInConstructorAutoResolvesThroughContainer`, `testActionWithTypedClassParamButNoInjectReturns400`, `testTypedClassInBeforeWithoutInjectReturns400`, `testTypedClassInAfterWithoutInjectReturns400`.
 - [ ] **Rename Namespace & Package** - унифицировать фреймворк с остальными компонентами (Lbaf -> EntelisTeam\Lbaf)
+- [ ] **`LogProcessor` нуждается в серьезном рефакторинге.** Статический хелпер смешивает логирование и управление потоком (без логгера в CLI пробрасывает исключение дальше — помечено `@todo fixme`). Из-за этого при выносе Daemon в lbaf-rabbit его не стали переиспользовать: Daemon пишет напрямую в `LoggerInterface::error()`, а `CustomException` с `isError=false` теперь логируется как ошибка.
 ## __before
 - [ ] неявное поведение - любой return убивает обработку дальше т.к `AbstractResponse::$stopSequenceAfterThisResponse=true`
 
@@ -22,9 +23,3 @@
 Подумать нужен ли вообще этот функционал, он как-то сильно пересекается с doBackground, + много неявного поведения (управление из ответа etc)
 - [ ] `__after` выполняется после action **только если action не отправил response** (вернул null или Response с `setStopSequenceAfterResponse(false)`). По дефолту `AbstractResponse::$stopSequenceAfterThisResponse=true`, поэтому штатный array-return action прерывает sequence — это зафиксировано в `AfterTest::testAfterIsSkippedWhenActionReturnsValue`. Сценарий «action returns null → __after runs» — `testAfterRunsWhenActionReturnsNull`.
 - [ ] `__after` **НЕ выполняется** при exception в action
-
-# Идеи по улучшению
-
-## Daemon
-- [ ] Добавить обработку сигналов
-- [ ] Добавить возможность запуска форков/фоновых скриптов (в идеале с встроеным транспортом данных типа корутин)
