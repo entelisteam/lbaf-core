@@ -104,20 +104,22 @@ abstract class AbstractApplication
             LogProcessor::process($this->logger, $e);
 
         } catch (ControllerExceptionWrapper $wrappedException) {
+            $originalException = $wrappedException->originalException;
+            $httpCode = ($originalException instanceof CustomException) ? $originalException->getCode() : 500;
+
             if (!$this->headers_sent) {
                 //заглушка на всякий случай, ControllerProxy уже вызвал Controller->error
-                $this->setHttpResponseCode(($wrappedException->originalException instanceof CustomException) ? $wrappedException->originalException->getCode() : 500);
+                $this->setHttpResponseCode($httpCode);
                 $this->sendHeaders();
             }
-
-            $originalException = $wrappedException->originalException;
 
             LogProcessor::process(
                 logger: $this->logger,
                 throwable: $originalException,
                 context: $wrappedException->context,
                 message: sprintf(
-                    "Exception <%s> message <%s> caught when executing <%s> method in <%s> controller",
+                    "%sException <%s> message <%s> caught when executing <%s> method in <%s> controller",
+                    $this->describeRequest($httpCode),
                     $originalException::class,
                     $originalException->getMessage(),
                     $wrappedException->action,
@@ -139,7 +141,7 @@ abstract class AbstractApplication
                 $this->sendHeaders();
             }
 
-            LogProcessor::process($this->logger, $e);
+            LogProcessor::process($this->logger, $e, message: $this->describeRequest(500) . $e::class . ' ' . $e->getMessage());
 
         }
         //общая обработка быстродействия
@@ -151,6 +153,17 @@ abstract class AbstractApplication
 
         //выполняем фоновые задачи
         $this->shutdownFunction();
+    }
+
+    /**
+     * Префикс для логов: http-код, метод и путь запроса (без query string — там могут быть персональные данные)
+     */
+    private function describeRequest(int $httpCode): string
+    {
+        if (!isset($_SERVER['REQUEST_METHOD'])) {
+            return '[' . $httpCode . '] ';
+        }
+        return '[' . $httpCode . '] ' . $_SERVER['REQUEST_METHOD'] . ' ' . explode('?', $_SERVER['REQUEST_URI'] ?? '', 2)[0] . ': ';
     }
 
     function shutdownFunction()

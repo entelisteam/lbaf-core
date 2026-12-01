@@ -5,6 +5,7 @@ namespace Tests\integration;
 use EntelisTeam\Lbaf\Core\Response\AbstractResponse;
 use EntelisTeam\Lbaf\Core\Router\FastRouteRouter;
 use EntelisTeam\Lbaf\Core\Router\Route\RouteGenerator;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Tests\integration\App\TestApp;
 
@@ -19,6 +20,7 @@ class Harness
         array $headers = [],
         array $cookies = [],
         array $env = [],
+        ?LoggerInterface $logger = null,
     ): ?AbstractResponse {
         $_GET = [];
         $_POST = $body;
@@ -42,7 +44,7 @@ class Harness
         $_SERVER['REQUEST_URI'] = $path;
 
         $app = TestApp::init();
-        $app->setLogger(new NullLogger());
+        $app->setLogger($logger ?? new NullLogger());
         $app->setRouter(new FastRouteRouter(self::routes()));
         $app->run();
 

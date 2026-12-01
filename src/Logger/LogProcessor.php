@@ -26,11 +26,24 @@ class LogProcessor
         }
 
         if (is_null($logger)) {
-            error_log('Exception occurred: ' . $throwable::class . ' ' . $throwable->getMessage()
-                . PHP_EOL . "in " . $throwable->getFile() . ' line ' . $throwable->getLine()
-                . PHP_EOL . $throwable->getTraceAsString());
+            $logLevel = ($throwable instanceof CustomException) ? $throwable->logLevel : LogLevelEnum::Error;
+
+            //цепочка getPrevious(): место каждой ошибки, trace — только у первопричины (он самый полный)
+            $text = 'Exception occurred: [' . $logLevel->value . '] ' . ($message ?: $throwable::class . ' ' . $throwable->getMessage());
+            for ($e = $throwable; $e !== null; $e = $e->getPrevious()) {
+                if ($e !== $throwable) {
+                    $text .= PHP_EOL . 'Caused by: ' . $e::class . ' ' . $e->getMessage();
+                }
+                $text .= PHP_EOL . 'in ' . $e->getFile() . ' line ' . $e->getLine();
+                if ($e->getPrevious() === null) {
+                    $text .= PHP_EOL . $e->getTraceAsString();
+                }
+            }
+            error_log($text);
+
             //@todo fixme временное решение чтобы получить ошибку в index.php
-            if (defined('STDIN')) {
+            //не-ошибки (например неверный запрос клиента, Notice) только логируем
+            if (defined('STDIN') && !in_array($logLevel, [LogLevelEnum::Notice, LogLevelEnum::Info, LogLevelEnum::Debug], true)) {
                 throw $throwable;
             }
         } else {

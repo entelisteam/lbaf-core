@@ -13,6 +13,7 @@ use EntelisTeam\Lbaf\Hydrator\Attribute\ArrayTypeOf;
 use EntelisTeam\Lbaf\Hydrator\Exception\ArgumentTypeException;
 use EntelisTeam\Lbaf\Hydrator\Exception\RequiredArgumentException;
 use EntelisTeam\Lbaf\Hydrator\Internal\HydratorEngine;
+use EntelisTeam\Lbaf\Reflection\ClassNameHelper;
 use EntelisTeam\Lbaf\Reflection\MethodParameters;
 use InvalidArgumentException;
 use ReflectionAttribute;
@@ -86,7 +87,7 @@ class InjectionResolver
 
             if (is_null($valueFromInject)) {
                 if (!$paramReflection->isDefaultValueAvailable() && !$paramReflection->allowsNull()) {
-                    throw new InjectRequiredArgumentException($paramReflection);
+                    throw new InjectRequiredArgumentException($paramReflection, source: self::describeSource($param));
                 }
                 //дефолтное значение само подставится конструктором/контейнером
                 continue;
@@ -96,6 +97,7 @@ class InjectionResolver
                 $paramReflection,
                 $valueFromInject,
                 $functionArrayParametersType[$paramName] ?? 'mixed',
+                self::describeSource($param),
             );
         }
 
@@ -114,7 +116,7 @@ class InjectionResolver
 
                 if (is_null($valueFromInject)) {
                     if (!$paramReflection->isDefaultValueAvailable() && !$paramReflection->allowsNull()) {
-                        throw new InjectRequiredArgumentException($paramReflection);
+                        throw new InjectRequiredArgumentException($paramReflection, source: self::describeSource($attribute));
                     }
                     continue;
                 }
@@ -123,6 +125,7 @@ class InjectionResolver
                     $paramReflection,
                     $valueFromInject,
                     $functionArrayParametersType[$paramName] ?? 'mixed',
+                    self::describeSource($attribute),
                 );
             }
         }
@@ -133,15 +136,24 @@ class InjectionResolver
     /**
      * Тонкая обёртка над Hydrator::hydrateValue — переводит гидраторные исключения в Lbaf-овские.
      */
-    private static function hydrateValue(\ReflectionParameter $paramReflection, mixed $value, string $arrayTypeOf): mixed
+    private static function hydrateValue(\ReflectionParameter $paramReflection, mixed $value, string $arrayTypeOf, string $source): mixed
     {
         try {
             return HydratorEngine::hydrateValue($paramReflection, $value, $arrayTypeOf);
         } catch (RequiredArgumentException $e) {
-            throw new InjectRequiredArgumentException($e->param, $e->path);
+            throw new InjectRequiredArgumentException($e->param, $e->path, $source, $e);
         } catch (ArgumentTypeException $e) {
-            throw new InjectArgumentTypeException($e->getMessage(), '');
+            throw new InjectArgumentTypeException($e->getMessage() . ' from ' . $source, '', $e);
         }
+    }
+
+    /**
+     * Описание источника значения для сообщений об ошибках, например InjectPost('foo')
+     */
+    private static function describeSource(InjectValueAbstract $attribute): string
+    {
+        $key = $attribute instanceof InjectValueArrayAbstract ? $attribute->getKey() : null;
+        return ClassNameHelper::getShortClassName($attribute::class) . (is_null($key) ? '' : "('" . $key . "')");
     }
 
     private static function getParameterReflection(ReflectionMethod $reflectionMethod, string $parameterName): \ReflectionParameter

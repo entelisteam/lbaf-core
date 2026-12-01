@@ -17,4 +17,9 @@ abstract class InjectValueArrayAbstract extends InjectValueAbstract
         return $this;
     }
 
+    public function getKey(): ?string
+    {
+        return $this->key;
+    }
+
 }

@@ -11,7 +11,6 @@ use EntelisTeam\Lbaf\Core\Container\InjectionResolver;
 use EntelisTeam\Lbaf\Core\Controller\AbstractController;
 use EntelisTeam\Lbaf\Core\Helper\Timer;
 use EntelisTeam\Lbaf\Core\Response\AbstractResponse;
-use EntelisTeam\Lbaf\Exception\BadRequestException;
 use EntelisTeam\Lbaf\Exception\ControllerExceptionWrapper;
 use EntelisTeam\Lbaf\Exception\LogLevelEnum;
 use EntelisTeam\Lbaf\Exception\UnexpectedException;
@@ -82,6 +81,11 @@ class ControllerProxy
 
         foreach ($sequence as $item) {
             try {
+                if (!is_null($item->exception)) {
+                    //ошибка при создании контроллера или Inject — обрабатываем так же, как ошибку внутри action
+                    throw $item->exception;
+                }
+
                 [$response, $time] = Timer::go(function () use (&$item) {
                     return call_user_func_array([$item->controller, $item->action], $item->arguments);
                 });
@@ -120,19 +124,22 @@ class ControllerProxy
                 //@todo не самое явное поведедение - после каких-то ошибок хочется продолжать фоновые процессы, после каких-то нет...
                 //@todo может быть как вариант разделить на Exception и Error, или явно ввести понятие FatalError;
 
+                //контроллер может быть строкой, если его не удалось создать
+                $controllerClass = is_string($item->controller) ? $item->controller : $item->controller::class;
+
                 //@todo тут тоже нужен try catch
                 //@todo переписать, очень плохое временное решение
-                $response = $item->controller->_createErrorResponse($e);
+                $response = $item->controller::_createErrorResponse($e);
                 $this->container->getApplication()->sendResponse($response);
 
                 //На данный момент пользователь ответ увидел если надо
                 //выполнение цепочки контроллера прекращается при любой ошибке
                 throw new ControllerExceptionWrapper(
                     originalException: $e, //потом будет автоматически добавлено в context
-                    controller: $item->controller::class, //
+                    controller: $controllerClass, //
                     action: $item->action,
                     context: [
-                        'controller' => $item->controller::class,
+                        'controller' => $controllerClass,
                         'action' => $item->action,
                         'arguments' => $item->arguments,
                     ],
@@ -177,9 +184,8 @@ class ControllerProxy
             return [
                 new RunSequenceItem(
                     $controllerName,
-                    '_createErrorResponse',
-                    [$e],
-                    true,
+                    '__construct',
+                    exception: $e,
                 )
             ];
         }
@@ -189,7 +195,6 @@ class ControllerProxy
                 $methodReflection = $controllerReflection->getMethod($method);
 
                 //строчка которая делает магию Inject в функциях контроллеров
-                $skip = false;
                 try {
                     $methodParameters = array_merge(
                         $methodParameters,
@@ -208,30 +213,26 @@ class ControllerProxy
                             }
                         }
                     }
-                } catch (BadRequestException $e) {
-                    //мы поймали ошибку плохого запроса (нет всех обязательных аргументов, etc)
-                    //@todo все-таки ловить inject ошибки а не любые BadRequestException
-
-                    $skip = true; //пропустить вставку реальной функции, вместо этого сообщение об ошибке
-                    $seqItem = new RunSequenceItem(
+                } catch (Throwable $e) {
+                    //ошибка Inject: плохой запрос (BadRequestException → 400) или что-то неожиданное (→ 500).
+                    //Вместо вызова метода в __call будет брошено это исключение — с ответом клиенту и логированием
+                    $sequence[] = new RunSequenceItem(
                         $controller,
-                        '_createErrorResponse',
-                        [$e]
+                        $method,
+                        exception: $e,
                     );
+                    continue;
                 }
 
                 //@todo тут нужно проверять что у нас совпадает количество аргументов. Если нет - делать вывод.
                 //Подумать - для консоли можно и нужно писать в консоль, для web/api как-то настраиваться должно
                 //может быть какой-то errorHandle в App с ветвлением в зависимости от типа контроллера
 
-                if (!$skip) {
-                    $seqItem = new RunSequenceItem(
-                        $controller,
-                        $method,
-                        $methodParameters
-                    );
-                }
-                $sequence[] = $seqItem;
+                $sequence[] = new RunSequenceItem(
+                    $controller,
+                    $method,
+                    $methodParameters
+                );
             }
         }
 
