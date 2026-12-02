@@ -13,8 +13,8 @@
     "entelisteam/lbaf-reflection": "^1.2.2"
   },
   "suggest": {
-    "entelisteam/lbaf-mysql": "MySQL/MariaDB client (^2.0)",
-    "entelisteam/lbaf-rabbit": "RabbitMQ client and queue consumer daemon (^1.0)"
+    "entelisteam/lbaf-mysql": "MySQL/MariaDB client",
+    "entelisteam/lbaf-rabbit": "RabbitMQ client and queue consumer daemon"
   },
   "autoload": {
     "psr-4": {
